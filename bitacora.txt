@@ -1,0 +1,172 @@
+# BITACORA DE PREPARACION DE INFRAESTRUCTURA Y CI
+
+## 1. Inicializacion del Proyecto
+- Se creo el directorio del proyecto y se inicializo con "npm init -y".
+- Se inicializo el repositorio local con "git init"
+- Se creo el archivo ".gitignore"
+- git add .gitignore
+
+## 2. Configuracion de Typescript y Estructura base
+- Se instalo el compilador de Typescript y los tipos nativos de Node:
+  "npm install --save-dev typescript @types/node"
+- Se inicializo la configuracion ejecutando:
+  "npx tsc --init"
+- Se configuro el archivo "tsconfig.json" con estandares robustos:
+  - "rootDir": "./src"
+  - "outDir": "./dist"
+  - "module": "commonjs"
+  - "target": "es2022"
+  - "ignoreDeprecations": "6.0"
+  - "types": ["node", "jest"]
+  - "verbatimModuleSyntax": false
+  - "include": ["src/**/*"]
+- Se creo la carpeta "src/" y un archivo "src/index.ts" inicial
+
+## 3. Configuracion de Entorno de Desarrollo y Compilacion
+- Se instalaron herramientas para limpieza de directorio:
+  "npm install --save-dev rimraf ts-node nodemon"
+- Se actualizaron los "scripts" en "package.json"
+  "scripts": {
+    "prebuild": "rimraf ./dist",
+    "build": "npm run prebuild && tsc",
+    "start": "npm run build && node dist/index.js",
+    "start:dev": "nodemon --watch 'src/**/*.ts' --exec 'ts-node' src/index.ts",
+    "test": "jest",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  }
+
+## 4. Instalacion y Configuracion de Testing
+- Se instalo el framework de pruebas Jest y su traductor para TypeScript:
+  "npm install --save-dev jest ts-jest @types/jest"
+- Se inicializo el archivo de configuracion ejecutando
+  "npx ts-jest config:init"
+- Se creo un archivo de prueba inicial "src/dummy.test.ts" 
+
+## 5. Configuracion de Formateo
+- Se instalo Prettier: "npm install --save-dev prettier"
+- Se creo el archivo ".prettierrc" en la raiz del proyecto con la configuracion:
+{
+  "printWidth": 90,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "bracketSameLine": false
+}
+
+## 6. Configuracion de Linting
+- Para mantener compatibilidad con la estructura ".eslintrc.json" se instalo la version 8.57.0
+  "npm install --save-dev eslint@8.57.0 eslint-config-prettier eslint-plugin-prettier @typescript-eslint/eslint-plugin @typescript-eslint/parser eslint-plugin-import"
+- Se creo el archivo ".eslintrc.json" con la configuracion:
+{
+  "root": true,
+  "env": {
+    "node": true,
+    "jest": true
+  },
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "ecmaVersion": "latest",
+    "sourceType": "module",
+    "project": "./tsconfig.json"
+  },
+  "plugins": ["@typescript-eslint", "import"],
+  "extends": [
+    "eslint:recommended",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:@typescript-eslint/recommended-requiring-type-checking",
+    "prettier"
+  ],
+  "rules": {
+    "@typescript-eslint/no-explicit-any": "error",
+    "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+    "@typescript-eslint/explicit-function-return-type": "off",
+    "@typescript-eslint/no-floating-promises": "error",
+    "@typescript-eslint/no-misused-promises": "error",
+    "@typescript-eslint/await-thenable": "error",
+    "no-console": ["warn", { "allow": ["warn", "error"] }],
+    "import/order": [
+      "error",
+      {
+        "groups": ["builtin", "external", "internal", "parent", "sibling", "index"],
+        "newlines-between": "always",
+        "alphabetize": { "order": "asc", "caseInsensitive": true }
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["*.js"],
+      "extends": ["plugin:@typescript-eslint/disable-type-checked"],
+      "parserOptions": {
+        "project": null
+      },
+      "rules": {
+        "@typescript-eslint/no-var-requires": "off",
+        "@typescript-eslint/no-require-imports": "off"
+      }
+    }
+  ]
+}
+
+## 7. Configuracion de Git Hooks
+- Se instalo la herramienta para linting en stage: "npm install --save-dev lint-staged husky"
+- Se agrego la configuracion en "package.json":
+  "lint-staged": {
+    "*.{js,ts}": ["eslint --fix", "prettier --write"]
+  }
+- Se inicializo Husky: "npx husky-init && npm install"
+- Se edito el archivo ".husky/pre-commit" en la ultima linea por: "npx lint-staged"
+- Se agrego la regla pre-push: npx husky add .husky/pre-push "npm test"
+
+## 8. Configuracion de Github actions
+- Se creo la estructura ".github/workflows/" y dentro el archivo "ci.yml" con la configuracion:
+name: Node.js CI
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality-check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+    steps:
+      - name: Code Checkout
+        uses: actions/checkout@v4
+      - name: Node.js setup ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - name: Clean dependency install
+        run: npm ci
+      - name: Security auditing
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - name: Format check (Prettier)
+        run: npm run format:check
+      - name: Check standard (Lint)
+        run: npm run lint
+      - name: Type check (TypeScript)
+        run: npx tsc --noEmit
+      - name: Run Tests
+        run: npm test
+        env:
+          NODE_ENV: test
+      - name: Build Check
+        run: npm run build
+
+## 9. Protocolo de Verificacion Pre-commit
+- npm run format && npm run lint && npm test
